@@ -131,3 +131,16 @@ def test_descarrega_rebutja_respostes_estranyes(monkeypatch, tmp_path):
 def test_curl_nomes_https():
     import lae
     assert lae._curl("file:///etc/hostname") == (0, "")
+
+
+def test_cobertura_supera_la_multiple():
+    from cobertura import cobreix
+    rng = np.random.default_rng(2)
+    p = rng.dirichlet([4, 2, 2], 14)
+    c = cobreix(p, 26, 11, nsim=5000, ncand=1500)
+    assert len(np.unique(c, axis=0)) == 26
+    res = optim.simula(p, 5000, rng)
+    lliure = ((c[None] == res[:, None]).sum(2).max(1) >= 11).mean()
+    t = optim.multiple(p, 26)
+    mult = (sum(np.isin(res[:, i], s).astype(int) for i, s in enumerate(t)) >= 11).mean()
+    assert lliure > mult

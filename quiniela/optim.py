@@ -75,6 +75,8 @@ def retorn(tria, q, res, recaptacio, preu=PREU):
 def optimitza(p, q, pressupost, recaptacio, nsim=100_000, llavor=0):
     """Prova diversos equilibris encert/valor i tria el de més EV.
 
+    NO fiable per apostar: al backtest prometia +100% i el resultat real va ser -70%.
+
     L'EV final es recalcula amb simulacions noves perquè la tria no l'infli.
     """
     rng = np.random.default_rng(llavor)
