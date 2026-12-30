@@ -144,3 +144,11 @@ def test_cobertura_supera_la_multiple():
     t = optim.multiple(p, 26)
     mult = (sum(np.isin(res[:, i], s).astype(int) for i, s in enumerate(t)) >= 11).mean()
     assert lliure > mult
+
+
+@pytest.mark.parametrize("eur", ["9", "21", "500"])
+def test_jornada_no_deixa_sortir_del_limit(eur):
+    import subprocess
+    r = subprocess.run([sys.executable, str(Path(__file__).parents[1] / "quiniela.py"), "jornada", "x.csv",
+                        "--pressupost", eur], capture_output=True, text=True)
+    assert r.returncode == 2 and "entre 10 i 20" in r.stderr

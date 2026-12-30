@@ -4,7 +4,8 @@
   python quiniela.py lae --fins 32      (% del públic i escrutinis; 32 = última jornada escrutada)
   python quiniela.py valor
   python quiniela.py adaptatiu
-  python quiniela.py jornada jornada.csv --pressupost 20 --encerts 11 --objectiu 0.75
+  python quiniela.py petit              (compara maneres de gastar 10-20 EUR)
+  python quiniela.py jornada jornada.csv --pressupost 20
 """
 import argparse
 
@@ -15,11 +16,15 @@ import adaptatiu
 import backtest
 import dades
 import lae
+import petit
 import valor
+from cobertura import cobreix
 from model import DixonColes, sense_marge
-from optim import PREU, simula
+from optim import PREU
 
 S = "1X2"
+MINIM, MAXIM = 10, 20  # EUR per jornada
+LLINDAR_FACIL = 0.46  # mediana de P(10+) amb 26 columnes en 111 jornades oficials
 
 
 def valida(j, equips):
@@ -33,7 +38,7 @@ def valida(j, equips):
         print("AVÍS, equips sense històric (nom diferent?):", ", ".join(nous))
 
 
-def jornada(fitxer, pressupost, encerts, objectiu):
+def jornada(fitxer, pressupost, encerts):
     df = dades.carrega()
     j = pd.read_csv(fitxer)
     valida(j, set(df.casa) | set(df.fora))
@@ -50,29 +55,24 @@ def jornada(fitxer, pressupost, encerts, objectiu):
         a, b = np.unravel_index(m.argmax(), m.shape)
         print(f"\nPle al 15: {j.casa[14]} {'012M'[a]} - {'012M'[b]} {j.fora[14]} ({m.max():.1%})")
 
-    cols, prob = adaptatiu.columnes_necessaries(p, objectiu, encerts)
-    print(f"\nPer fer {encerts}+ amb probabilitat {prob:.0%} calen {len(cols)} columnes ({len(cols) * PREU:.2f} EUR).")
-    maxim = int(pressupost / PREU)
-    if maxim < 2:
-        raise SystemExit("El pressupost mínim és de 2 columnes (1,50 EUR)")
-    if len(cols) > maxim:
-        cols = cols[:maxim]
-        res = simula(p, 20_000, np.random.default_rng(99))
-        prob = np.mean([(cols == r).sum(1).max() >= encerts for r in res])
-        print(f"Amb el teu pressupost: {len(cols)} columnes ({len(cols) * PREU:.2f} EUR), probabilitat {prob:.0%}.")
+    cols = cobreix(p, int(pressupost / PREU), encerts)
+    print(f"\n{len(cols)} columnes, {len(cols) * PREU:.2f} EUR. Probabilitat prevista: "
+          + ", ".join(f"{k}+: {petit.probabilitat(cols, p, k):.0%}" for k in (10, 11, 12)))
+    if encerts == 10 and len(cols) == 26:
+        facil = petit.probabilitat(cols, p, 10) >= LLINDAR_FACIL
+        print("Jornada " + ("FÀCIL (meitat superior de l'històric)." if facil else "DIFÍCIL: millor no jugar-la."))
     f = dades.DIR / "columnes.txt"
     f.write_text("\n".join("".join(S[k] for k in c) for c in cols) + "\n")
     print(f"Columnes desades a {f}")
-    print("AVÍS: al backtest aquest sistema perd uns 2/3 del que s'aposta, encara que compleixi l'objectiu d'encerts.")
+    print("AVÍS: al backtest aquest sistema perd diners si es descompten els pocs premis grossos. És oci.")
 
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("ordre", choices=["dades", "backtest", "lae", "valor", "adaptatiu", "jornada"])
+    a.add_argument("ordre", choices=["dades", "backtest", "lae", "valor", "adaptatiu", "petit", "jornada"])
     a.add_argument("fitxer", nargs="?")
     a.add_argument("--pressupost", type=float, default=20)
-    a.add_argument("--encerts", type=int, choices=[11, 12], default=11)
-    a.add_argument("--objectiu", type=float, default=0.75)
+    a.add_argument("--encerts", type=int, choices=[10, 11, 12], default=10)
     a.add_argument("--fins", type=int)
     x = a.parse_args()
     if x.ordre == "dades":
@@ -88,7 +88,11 @@ if __name__ == "__main__":
         valor.informe(dades.carrega(), x.pressupost)
     elif x.ordre == "adaptatiu":
         adaptatiu.informe(dades.carrega())
+    elif x.ordre == "petit":
+        petit.informe(dades.carrega())
     elif x.fitxer:
-        jornada(x.fitxer, x.pressupost, x.encerts, x.objectiu)
+        if not MINIM <= x.pressupost <= MAXIM:
+            a.error(f"el pressupost ha de ser entre {MINIM} i {MAXIM} EUR")
+        jornada(x.fitxer, x.pressupost, x.encerts)
     else:
         a.error("falta el fitxer de la jornada")
